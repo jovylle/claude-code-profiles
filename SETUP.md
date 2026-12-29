@@ -67,7 +67,17 @@ Expected: `ok`. If not:
 
 ## Providers
 
-Copy `profiles/*.env.example`. DeepSeek: base URL `https://api.deepseek.com/anthropic`. Check the provider's docs for current model ids; they change often. Any provider that speaks the Anthropic Messages API works.
+Copy a template from `profiles/` into your profile env file.
+
+| Provider | Template | Base URL | Status |
+|---|---|---|---|
+| DeepSeek | `deepseek.env.example` | `https://api.deepseek.com/anthropic` | Untested here |
+| Vercel AI Gateway | `vercel-ai-gateway.env.example` | `https://ai-gateway.vercel.sh` | Untested here |
+| OpenCode Go | `opencode-go.env.example` | fill in | URL unverified |
+
+**Which URL works:** the CLI speaks the Messages API and calls `<base>/v1/messages`. Give it the base URL only. An OpenAI-style URL such as `.../v1/responses` or `.../v1/chat/completions` will not work; find the provider's Messages-compatible base URL, or put a translating proxy in front.
+
+Model ids change often; check the provider's current list.
 
 ## Remove a profile
 
