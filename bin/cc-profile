@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# cc-profile: run Claude Code with an isolated profile (endpoint + key + config dir).
+set -euo pipefail
+CONF="${CC_PROFILES_DIR:-$HOME/.config/cc-profiles}"
+DATA="${CC_PROFILES_DATA:-$HOME/.claude-profiles}"
+HERE="$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
+cmd="${1:-help}"; shift || true
+
+case "$cmd" in
+  new)
+    name="${1:?usage: cc-profile new <name>}"
+    mkdir -p "$CONF"; chmod 700 "$CONF"
+    f="$CONF/$name.env"
+    [ -e "$f" ] && { echo "exists: $f" >&2; exit 1; }
+    cp "$HERE/../profiles/deepseek.env.example" "$f"; chmod 600 "$f"
+    echo "Created $f. Fill in the key yourself: ${EDITOR:-nano} $f"
+    ;;
+  run)
+    name="${1:?usage: cc-profile run <name> [claude args]}"; shift
+    f="$CONF/$name.env"; [ -f "$f" ] || { echo "no profile: $name" >&2; exit 1; }
+    set -a; . "$f"; set +a
+    if [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ] && [ -n "${KEY_CMD:-}" ]; then
+      ANTHROPIC_AUTH_TOKEN="$(eval "$KEY_CMD")"; export ANTHROPIC_AUTH_TOKEN
+    fi
+    [ -n "${ANTHROPIC_AUTH_TOKEN:-}" ] || { echo "no key set in $f" >&2; exit 1; }
+    unset ANTHROPIC_API_KEY KEY_CMD
+    export CLAUDE_CONFIG_DIR="$DATA/$name"; mkdir -p "$CLAUDE_CONFIG_DIR"
+    exec claude "$@"
+    ;;
+  list)
+    for f in "$CONF"/*.env; do [ -e "$f" ] || continue
+      n="$(basename "$f" .env)"
+      printf '%s\t%s\n' "$n" "$(grep -E '^ANTHROPIC_BASE_URL=' "$f" | cut -d= -f2-)"
+    done ;;
+  rm)
+    name="${1:?usage: cc-profile rm <name>}"
+    rm -f "$CONF/$name.env"; rm -rf "${DATA:?}/$name"; echo "removed $name" ;;
+  *) echo "usage: cc-profile new|run|list|rm <name> [args]" ;;
+esac
