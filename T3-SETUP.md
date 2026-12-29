@@ -1,87 +1,78 @@
 # T3 Code setup: add a profile as a T3 provider
 
-**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/T3-SETUP.md`", do the steps below. First finish [SETUP.md](SETUP.md) steps 1-4 (CLI installed, one profile verified). Ask the human only for the API key and base URL, and have them paste the key into T3's own secret field, never into chat.
+**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/T3-SETUP.md`", do the steps below. First finish [SETUP.md](SETUP.md) steps 1-4 (CLI installed, one profile verified). Ask the human only for the API key and base URL. The human types the key into T3's own field; never put it in chat.
 
-Result: a new provider in T3 Code (for example "DeepSeek") that runs the Claude Code harness against your endpoint. Its model picker shows only your custom model. Opus, Sonnet and Haiku requests are all mapped to that one model (for now `deepseek-v4.1-flash`).
+Result: a new provider in T3 Code (for example "Vercel AI Gateway" or "DeepSeek") that runs the Claude Code harness against your endpoint. Its model picker shows only your custom model, and Opus, Sonnet and Haiku requests all map to that one model.
+
+Tested on T3 Code Desktop 0.1.13 / server 0.1.17 on Windows (labels read from the installed app). The wizard has not been clicked through live yet; if a label differs, match by the field names.
 
 ## How it works
 
-T3 stores providers as *instances* in `~/.t3/userdata/settings.json` under `providerInstances`. An instance with `driver: "claudeAgent"` can have its own environment variables, its own `homePath` (config folder) and its own `customModels`. Secret values (the key, and any variable marked sensitive) live in T3's secret store, not in `settings.json`. So the key must be entered through T3's UI, not written into the file by a script.
+T3 stores providers as *instances* under `providerInstances` in its `settings.json`. A `claudeAgent` instance has its own binary path, config folder (`homePath`) and environment variables. Secret values (the key) live in T3's secret store, not in `settings.json`, so the key must be entered in the T3 UI. Do not hand-edit `settings.json` unless the human says so.
+
+Where `settings.json` is:
+- T3 Desktop on Windows: `%USERPROFILE%\.t3-desktop\userdata\settings.json`
+- Standalone `t3` server / macOS: `~/.t3/userdata/settings.json`
+
+These can both exist with different content. Edit the one for the app you use.
 
 ## 1. Pick the values
 
-| Field | Value |
+| Field in T3 | Value |
 |---|---|
-| Instance id / name | `claudeAgent_<slug>` e.g. `claudeAgent_deepseek`; display name "DeepSeek" |
-| Binary path | output of `command -v claude` |
-| Home path | `~/.claude-profiles/<slug>` (isolated; never your default `~/.claude`) |
-| Custom model | `deepseek-v4.1-flash` |
+| Label | e.g. `Vercel AI Gateway` |
+| Instance ID | e.g. `claudeAgent_vercel` (letters, digits, `-`, `_`; start with a letter) |
+| Binary path | macOS/Linux: output of `command -v claude`. Windows: the real `.exe`, e.g. `C:\nvm4w\nodejs\node_modules\@anthropic-ai\claude-code\bin\claude.exe`. Not the Git Bash path and not `claude.cmd` |
+| CLAUDE_CONFIG_DIR path | `~/.claude-profiles/<slug>`. Overwrite the `~/.claude` placeholder so the default folder is never used |
 
-## 2. Add the instance (T3 Code: Settings -> Providers -> add a Claude instance)
+## 2. Add the instance (Settings -> Providers -> Add provider -> Claude)
 
-Set the environment variables below. Mark the first two **sensitive**.
+Wizard step 1: Label, Instance ID, optional accent color. Wizard step 2: Binary path, CLAUDE_CONFIG_DIR path; leave auto-compact, idle compaction and launch arguments empty. Click **Add instance**. The wizard has no env-var or custom-model fields; those come next on the instance page.
 
-| Variable | Value |
-|---|---|
-| `ANTHROPIC_BASE_URL` | the provider's Messages-compatible base URL (see [SETUP.md providers table](SETUP.md#providers)) |
-| `ANTHROPIC_AUTH_TOKEN` | the human's API key |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `deepseek-v4.1-flash` |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `deepseek-v4.1-flash` |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `deepseek-v4.1-flash` |
-| `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` | `1` |
+If the wizard says the CLI is "not detected on PATH", enter the full binary path from step 1.
 
-Then add `deepseek-v4.1-flash` under custom models, and enable the instance.
+On the instance page, open **Environment -> Variables -> Add variable**. New rows default to *Sensitive, stored separately*; click the lock to make a row *Plain text*.
+
+| Variable | Value | Lock |
+|---|---|---|
+| `ANTHROPIC_BASE_URL` | provider's Messages-compatible base URL | Sensitive |
+| `ANTHROPIC_AUTH_TOKEN` | the human's API key (typed by the human) | Sensitive |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | the model id | Plain |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL` | the model id | Plain |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | the model id | Plain |
+| `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` | `1` | Plain |
+| `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` | `1` (Vercel only) | Plain |
+
+Do not add `ANTHROPIC_MODEL`; T3 passes the picker's model to the harness.
+
+Then, in the **Models** section: **Add custom model** with the same model id.
 
 ## 3. Hide the built-in models
 
-In the instance's model list, hide every default model so only `deepseek-v4.1-flash` remains. T3 stores this as `providerModelPreferences.<instanceId>.hiddenModels`. The list to hide (add new ids as T3 ships them):
+Same **Models** section: click **Disable all** (hides every built-in; custom models stay shown), or toggle each built-in to *Hidden from picker*. T3 stores this as `providerModelPreferences.<instanceId>.hiddenModels`. The 16 built-in ids it hides (checked against T3 0.1.17's model manifest):
 
 `claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-2, claude-fable-5-1, claude-fable-5, claude-opus-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-opus-4-5, claude-sonnet-5, claude-sonnet-4-6, claude-haiku-5-5, claude-haiku-4-5`
 
-Do not hide `deepseek-v4.1-flash`.
+If the instance shows disabled, click **Enable <label>**. Restart T3 if the provider does not appear.
 
-## 4. Resulting `settings.json` shape (non-secret part, for checking)
+## 4. Presets
 
-```json
-"providerInstances": {
-  "claudeAgent_deepseek": {
-    "driver": "claudeAgent",
-    "displayName": "DeepSeek",
-    "enabled": true,
-    "config": {
-      "binaryPath": "/path/to/claude",
-      "homePath": "~/.claude-profiles/deepseek",
-      "customModels": ["deepseek-v4.1-flash"]
-    }
-  }
-},
-"providerModelPreferences": {
-  "claudeAgent_deepseek": { "hiddenModels": ["claude-opus-5-6", "..."], "modelOrder": [] }
-}
-```
-
-The `environment` array sits beside `config` in the real file, with sensitive values redacted. Do not hand-edit the secret values. Back up the file before any manual edit, and quit T3 first.
+| Preset | Base URL | Model id |
+|---|---|---|
+| Vercel AI Gateway | `https://ai-gateway.vercel.sh/claude-code` | `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (list what your key allows with `GET <base>/v1/models`; a Token Pass key only works for its own list) |
+| DeepSeek direct | `https://api.deepseek.com/anthropic` | check DeepSeek's current ids |
 
 ## 5. Verify
 
-1. Open a new T3 thread and choose provider **DeepSeek**, model `deepseek-v4.1-flash`.
-2. Send: `reply with the single word: ok`.
-3. Expected: `ok`. Picking "Opus", "Sonnet" or "Haiku" in the harness must also hit the same model.
+1. New T3 thread, provider = your new one, model = your custom model.
+2. Send: `reply with the single word: ok`. Expected: `ok`.
 
 | Symptom | Cause |
 |---|---|
 | Provider missing | Instance disabled, or T3 not restarted |
-| 401 | Key wrong or not saved as sensitive env |
+| 401 | Key wrong or not entered as a sensitive variable |
 | 404 / model not found | Base URL or model id wrong for the provider |
-| Asks to log in | `ANTHROPIC_AUTH_TOKEN` empty, or the wrong `homePath` |
-| Context-window warning for the model | Missing `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1` |
-
-## Vercel preset
-
-For Vercel AI Gateway use base URL `https://ai-gateway.vercel.sh/claude-code` and a model id from that key's `GET <base>/v1/models` list. Vercel carries DeepSeek V4.1 Flash as `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (worked in a 2026-12-30 test). Use it for the three default-model variables and for the custom model, and hide the built-ins as in step 3. A Token Pass key only works for models on its own list.
-
-Also set `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`. Keep the working folder of T3 threads away from folders that hold their own settings file for the CLI, since a settings file in the working directory can override these variables.
-
-## Status
-
-Derived from a working instance on the author's machine (same fields). The exact UI labels in Settings were not re-checked; if a label differs, match by the field names above.
+| 403 `RestrictedModelsError` | Token Pass key: use a model from its `/v1/models` list |
+| Asks to log in | Auth token empty, or wrong CLAUDE_CONFIG_DIR path |
+| Context-window warning | Missing `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1` |
+| Wrong provider answers | A settings file in the thread's working folder overrides these variables; use a different working folder |

@@ -15,18 +15,21 @@ case "$cmd" in
   new)
     name="${1:?usage: cc-profile new <name> [template]  (deepseek | vercel-ai-gateway | opencode-go)}"
     tpl="${2:-deepseek}"
-    src="$HERE/../profiles/$tpl.env.example"
-    [ -f "$src" ] || { echo "no template: $tpl (see $HERE/../profiles)" >&2; exit 1; }
-    mkdir -p "$CONF"; chmod 700 "$CONF"
+    TPL="${CC_PROFILES_TEMPLATES:-$HERE/../profiles}"
+    [ -d "$TPL" ] || TPL="$HOME/claude-code-profiles/profiles"
+    src="$TPL/$tpl.env.example"
+    [ -f "$src" ] || { echo "no template: $tpl (looked in $TPL)" >&2; exit 1; }
+    mkdir -p "$CONF"; chmod 700 "$CONF" 2>/dev/null || true
     f="$CONF/$name.env"
     [ -e "$f" ] && { echo "exists: $f" >&2; exit 1; }
-    cp "$src" "$f"; chmod 600 "$f"
+    # tr strips CR so Windows (CRLF) checkouts do not leak \r into values
+    tr -d '\r' < "$src" > "$f"; chmod 600 "$f" 2>/dev/null || true
     echo "Created $f. Fill in the key yourself: ${EDITOR:-nano} $f"
     ;;
   run)
     name="${1:?usage: cc-profile run <name> [claude args]}"; shift
     f="$CONF/$name.env"; [ -f "$f" ] || { echo "no profile: $name" >&2; exit 1; }
-    set -a; . "$f"; set +a
+    set -a; . <(tr -d '\r' < "$f"); set +a
     if [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ] && [ -n "${KEY_CMD:-}" ]; then
       ANTHROPIC_AUTH_TOKEN="$(eval "$KEY_CMD")"; export ANTHROPIC_AUTH_TOKEN
     fi
@@ -40,7 +43,7 @@ case "$cmd" in
   list)
     for f in "$CONF"/*.env; do [ -e "$f" ] || continue
       n="$(basename "$f" .env)"
-      printf '%s\t%s\n' "$n" "$(grep -E '^ANTHROPIC_BASE_URL=' "$f" | cut -d= -f2-)"
+      printf '%s\t%s\n' "$n" "$(grep -E '^ANTHROPIC_BASE_URL=' "$f" | cut -d= -f2- | tr -d '\r')"
     done ;;
   rm)
     name="${1:?usage: cc-profile rm <name>}"

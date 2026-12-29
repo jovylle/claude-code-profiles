@@ -9,17 +9,26 @@ Result: one or more isolated Claude Code instances (called *profiles*). Each pro
 - Never put an API key in this repo, in chat, in shell history, or in a commit.
 - Never touch the user's default `~/.claude`. Each profile uses its own `CLAUDE_CONFIG_DIR`.
 - Do not run any downloaded script. Only run `bin/cc-profile` from this repo after reading it.
+- Never probe the install with a bare `claude --version`. Without `CLAUDE_CONFIG_DIR` it can migrate the default `~/.claude` and `~/.claude.json` (seen on Windows). Use `command -v claude`, or `cc-profile run <name> --version`.
 
 ## 1. Install
 
 ```bash
-# Claude Code (skip if `claude --version` works)
+# Claude Code (skip if `command -v claude` prints a path)
 npm install -g @anthropic-ai/claude-code
 
 git clone https://github.com/jovylle/claude-code-profiles ~/claude-code-profiles
 mkdir -p ~/.local/bin && ln -sf ~/claude-code-profiles/bin/cc-profile ~/.local/bin/cc-profile
 # make sure ~/.local/bin is on PATH
 ```
+
+**Windows:** use Git Bash (WSL needs a distro and virtualization). In Git Bash `ln -sf` silently copies the file, so use a wrapper instead:
+
+```bash
+printf '#!/usr/bin/env bash\nexec "$HOME/claude-code-profiles/bin/cc-profile" "$@"\n' > ~/.local/bin/cc-profile
+```
+
+Also on Windows: `chmod 600` does nothing on NTFS (the user-profile folder permissions protect the file), the `KEY_CMD` Keychain example is macOS-only, and npm 11 may print an `install-scripts` warning for the Claude Code package, which is expected. The repo forces LF line endings through `.gitattributes`.
 
 ## 2. Create a profile (the human supplies the key)
 
@@ -66,7 +75,7 @@ Expected: `ok`. If not:
 | Timeouts on long tasks | Raise `API_TIMEOUT_MS` |
 | `401 Invalid credential`, and requests reach the wrong provider | A settings file in the current directory overrode the profile (from `$HOME` that is your default config folder). `cc-profile run` passes `--setting-sources user` to prevent this; if you call the CLI yourself, add that flag |
 | `403 no_providers_available` / `RestrictedModelsError` (Vercel) | The key is scoped to Vercel Token Pass. Only models in that key's `/v1/models` list work; use a normal AI Gateway key for other models |
-| `unrecognized_model ... generate_session_title` printed before the answer | Harmless background title request that the gateway rejects. Exit code and reply are fine |
+| `[claude-code:unrecognized_model] {...}` printed before the answer | Harmless: a background request (session title or sdk query) the gateway rejects, even when the model variables are set. Exit code and reply are fine |
 
 ## Providers
 
