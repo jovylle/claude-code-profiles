@@ -1,6 +1,6 @@
 # Setup: run Claude Code on any Anthropic-compatible endpoint
 
-**Agent instruction:** if someone says "follow `github.com/jovylle/claude-deepseek/SETUP.md`", do exactly the steps below. Stop and ask the human only at step 2 (the API key).
+**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/SETUP.md`", do exactly the steps below. Stop and ask the human only at step 2 (the API key).
 
 Result: one or more isolated Claude Code instances (called *profiles*). Each profile has its own endpoint, model, API key and config folder. Run them side by side.
 
@@ -16,8 +16,8 @@ Result: one or more isolated Claude Code instances (called *profiles*). Each pro
 # Claude Code (skip if `claude --version` works)
 npm install -g @anthropic-ai/claude-code
 
-git clone https://github.com/jovylle/claude-deepseek ~/claude-deepseek
-mkdir -p ~/.local/bin && ln -sf ~/claude-deepseek/bin/cc-profile ~/.local/bin/cc-profile
+git clone https://github.com/jovylle/claude-code-profiles ~/claude-code-profiles
+mkdir -p ~/.local/bin && ln -sf ~/claude-code-profiles/bin/cc-profile ~/.local/bin/cc-profile
 # make sure ~/.local/bin is on PATH
 ```
 
@@ -29,7 +29,7 @@ Pick a short name (`ds`, `work`, `kimi`...). Use the provider's **Anthropic-comp
 cc-profile new ds
 ```
 
-This creates `~/.config/cc-profiles/ds.env` (mode 600) from `profiles/deepseek.env.example` and opens it for editing. The human fills in:
+This creates `~/.config/cc-profiles/ds.env` (mode 600) from `profiles/deepseek.env.example`. The human edits it and fills in:
 
 | Variable | Meaning |
 |---|---|
