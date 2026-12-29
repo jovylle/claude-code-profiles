@@ -2,7 +2,7 @@
 
 Run Claude Code on any Anthropic-compatible endpoint (DeepSeek first) with your own API key, as one or many isolated instances.
 
-Start here: **[SETUP.md](SETUP.md)**. It is written so another agent can follow it directly.
+Start here: **[SETUP.md](SETUP.md)**. To also add it as a T3 Code provider: **[T3-SETUP.md](T3-SETUP.md)**. It is written so another agent can follow it directly.
 
 ## Give this to an agent
 
