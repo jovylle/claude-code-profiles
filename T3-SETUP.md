@@ -76,6 +76,12 @@ The `environment` array sits beside `config` in the real file, with sensitive va
 | Asks to log in | `ANTHROPIC_AUTH_TOKEN` empty, or the wrong `homePath` |
 | Context-window warning for the model | Missing `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1` |
 
+## Vercel preset
+
+For Vercel AI Gateway use base URL `https://ai-gateway.vercel.sh/claude-code` and a model id from that key's `GET <base>/v1/models` list. Vercel carries DeepSeek V4.1 Flash as `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (worked in a 2026-12-30 test). Use it for the three default-model variables and for the custom model, and hide the built-ins as in step 3. A Token Pass key only works for models on its own list.
+
+Also set `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`. Keep the working folder of T3 threads away from folders that hold their own settings file for the CLI, since a settings file in the working directory can override these variables.
+
 ## Status
 
 Derived from a working instance on the author's machine (same fields). The exact UI labels in Settings were not re-checked; if a label differs, match by the field names above.

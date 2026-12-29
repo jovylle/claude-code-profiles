@@ -26,10 +26,10 @@ mkdir -p ~/.local/bin && ln -sf ~/claude-code-profiles/bin/cc-profile ~/.local/b
 Pick a short name (`ds`, `work`, `kimi`...). Use the provider's **Anthropic-compatible** base URL.
 
 ```bash
-cc-profile new ds
+cc-profile new ds deepseek   # template: deepseek | vercel-ai-gateway | opencode-go
 ```
 
-This creates `~/.config/cc-profiles/ds.env` (mode 600) from `profiles/deepseek.env.example`. The human edits it and fills in:
+This creates `~/.config/cc-profiles/ds.env` (mode 600) from the chosen template in `profiles/` (default `deepseek`, so always name the template for other providers). The human edits it and fills in:
 
 | Variable | Meaning |
 |---|---|
@@ -48,7 +48,7 @@ cc-profile run ds -p "say hi" # extra args go to claude
 cc-profile list              # shows profiles, never keys
 ```
 
-Multiple instances: open another terminal and run another profile (or the same one). Each profile keeps its own history, settings and login state in `~/.claude-profiles/<name>/`.
+Multiple instances: open another terminal and run another profile. Two runs of the **same** profile share its folder, so use different profile names when you need separate history. Each profile keeps its own history, settings and login state in `~/.claude-profiles/<name>/`.
 
 ## 4. Verify
 
@@ -64,6 +64,9 @@ Expected: `ok`. If not:
 | 404 / model not found | `ANTHROPIC_MODEL` is not a valid id for that provider |
 | Asks to log in to Anthropic | Env file not loaded; run via `cc-profile run`, not plain `claude` |
 | Timeouts on long tasks | Raise `API_TIMEOUT_MS` |
+| `401 Invalid credential`, and requests reach the wrong provider | A settings file in the current directory overrode the profile (from `$HOME` that is your default config folder). `cc-profile run` passes `--setting-sources user` to prevent this; if you call the CLI yourself, add that flag |
+| `403 no_providers_available` / `RestrictedModelsError` (Vercel) | The key is scoped to Vercel Token Pass. Only models in that key's `/v1/models` list work; use a normal AI Gateway key for other models |
+| `unrecognized_model ... generate_session_title` printed before the answer | Harmless background title request that the gateway rejects. Exit code and reply are fine |
 
 ## Providers
 
@@ -72,12 +75,14 @@ Copy a template from `profiles/` into your profile env file.
 | Provider | Template | Base URL | Status |
 |---|---|---|---|
 | DeepSeek | `deepseek.env.example` | `https://api.deepseek.com/anthropic` | Untested here |
-| Vercel AI Gateway | `vercel-ai-gateway.env.example` | `https://ai-gateway.vercel.sh/claude-code` | Confirmed in Vercel docs; not run here |
+| Vercel AI Gateway | `vercel-ai-gateway.env.example` | `https://ai-gateway.vercel.sh/claude-code` | Tested 2026-12-30: works with `claude-code/...` model ids |
 | OpenCode Go | `opencode-go.env.example` | `https://opencode.ai/inference/go` | Base URL from docs; Messages path unverified |
 
 **Which URL works:** the CLI speaks the Messages API and calls `<base>/v1/messages`. Give it the base URL only. An OpenAI-style URL such as `.../v1/responses` or `.../v1/chat/completions` will not work; find the provider's Messages-compatible base URL, or put a translating proxy in front.
 
 Model ids change often; check the provider's current list.
+
+**Vercel notes (tested 2026-12-30 on a Token Pass key):** on the `/claude-code` endpoint, ids carry a `claude-code/` prefix, for example `claude-code/zai/glm-5.3-flash[1m]` and `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]`. List what your key can use with `GET <base>/v1/models` (send the key as a bearer token). Set both model variables to an id from that list.
 
 ## Remove a profile
 
