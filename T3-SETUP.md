@@ -1,20 +1,24 @@
 # T3 Code setup: add a profile as a T3 provider
 
-**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/T3-SETUP.md`", do the steps below. First finish [SETUP.md](SETUP.md) steps 1-4 (CLI installed, one profile verified). Ask the human only for the API key and base URL. The human types the key into T3's own field; never put it in chat.
+**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/T3-SETUP.md`", do the steps below. First finish [SETUP.md](SETUP.md) steps 1-4 (CLI installed, one profile passing `cc-profile doctor <name> --full`). Ask the human only for the API key and the base URL. After every step run its **Checkpoint**; if one fails, fix it before moving on and tell the human which line failed. The key never goes into chat, into this repo, or into a command line.
 
-Result: a new provider in T3 Code (for example "Vercel AI Gateway" or "DeepSeek") that runs the Claude Code harness against your endpoint. Its model picker shows only your custom model, and Opus, Sonnet and Haiku requests all map to that one model.
+Result: a new provider in T3 Code (for example "Vercel AI Gateway") that runs the Claude Code harness against your endpoint. Its model picker shows only your custom model, and Opus, Sonnet and Haiku requests all map to that one model.
 
-Tested on T3 Code Desktop 0.1.13 / server 0.1.17 on Windows (labels read from the installed app). The wizard has not been clicked through live yet; if a label differs, match by the field names.
+Tested on T3 Code Desktop 0.1.13 / server 0.1.17 on Windows, 2026-12-30. Route B (agent writes the files) was run end to end and worked; Route A (UI clicks) follows the labels of the installed app and was not clicked through live.
 
-## How it works
+## How it works (read this once)
 
-T3 stores providers as *instances* under `providerInstances` in its `settings.json`. A `claudeAgent` instance has its own binary path, config folder (`homePath`) and environment variables. Secret values (the key) live in T3's secret store, not in `settings.json`, so the key must be entered in the T3 UI. Do not hand-edit `settings.json` unless the human says so.
+T3 stores providers as *instances* under `providerInstances` in `settings.json`. A `claudeAgent` instance has its own binary path, config folder (`homePath`), custom models and environment variables.
 
-Where `settings.json` is:
-- T3 Desktop on Windows: `%USERPROFILE%\.t3-desktop\userdata\settings.json`
-- Standalone `t3` server / macOS: `~/.t3/userdata/settings.json`
+**Sensitive values are not in `settings.json`.** A variable marked sensitive is stored as `{"value":"","sensitive":true,"valueRedacted":true}`, and the real value sits in a separate secret file. If you hand-write the instance and skip the secret files, the base URL and key are empty. The CLI then falls back to its default endpoint and T3 shows the misleading error *"Claude could not authenticate. Sign in to Claude Code ... or run `claude auth login`"*. Never run `claude auth login` for a custom endpoint.
 
-These can both exist with different content. Edit the one for the app you use.
+Where `settings.json` is (`userdata` below means its folder):
+- T3 Desktop on Windows: `%USERPROFILE%\.t3-desktop\userdata\`
+- Standalone `t3` server / macOS: `~/.t3/userdata/`
+
+Both can exist with different content. Edit the one for the app you use. The running server watches `settings.json` and reloads on change; no restart needed.
+
+Two routes. Route A needs the human at the screen. Route B lets an agent do everything except hold the key in chat.
 
 ## 1. Pick the values
 
@@ -23,56 +27,103 @@ These can both exist with different content. Edit the one for the app you use.
 | Label | e.g. `Vercel AI Gateway` |
 | Instance ID | e.g. `claudeAgent_vercel` (letters, digits, `-`, `_`; start with a letter) |
 | Binary path | macOS/Linux: output of `command -v claude`. Windows: the real `.exe`, e.g. `C:\nvm4w\nodejs\node_modules\@anthropic-ai\claude-code\bin\claude.exe`. Not the Git Bash path and not `claude.cmd` |
-| CLAUDE_CONFIG_DIR path | `~/.claude-profiles/<slug>`. Overwrite the `~/.claude` placeholder so the default folder is never used |
+| CLAUDE_CONFIG_DIR path | `~/.claude-profiles/<slug>`. Never `~/.claude` |
+| Base URL | provider's Messages-compatible base URL, no `/v1` (see presets) |
+| Model id | the one id you want everywhere |
 
-## 2. Add the instance (Settings -> Providers -> Add provider -> Claude)
+**Checkpoint 1 (before touching T3):** `cc-profile doctor <name> --full` ends with `RESULT: 0 fail`. This proves the key, URL and model id work outside T3, so any later failure is a T3 setup problem.
 
-Wizard step 1: Label, Instance ID, optional accent color. Wizard step 2: Binary path, CLAUDE_CONFIG_DIR path; leave auto-compact, idle compaction and launch arguments empty. Click **Add instance**. The wizard has no env-var or custom-model fields; those come next on the instance page.
+## 2A. Route A: the human clicks (Settings -> Providers -> Add provider -> Claude)
 
-If the wizard says the CLI is "not detected on PATH", enter the full binary path from step 1.
+Wizard step 1: Label, Instance ID, optional accent color. Step 2: Binary path, CLAUDE_CONFIG_DIR path; leave auto-compact, idle compaction and launch arguments empty. Click **Add instance**. If the wizard says the CLI is "not detected on PATH", enter the full binary path.
 
-On the instance page, open **Environment -> Variables -> Add variable**. New rows default to *Sensitive, stored separately*; click the lock to make a row *Plain text*.
+On the instance page, **Environment -> Variables -> Add variable**. New rows default to *Sensitive, stored separately*; click the lock to make a row *Plain text*.
 
 | Variable | Value | Lock |
 |---|---|---|
-| `ANTHROPIC_BASE_URL` | provider's Messages-compatible base URL | Sensitive |
-| `ANTHROPIC_AUTH_TOKEN` | the human's API key (typed by the human) | Sensitive |
+| `ANTHROPIC_BASE_URL` | base URL | Sensitive |
+| `ANTHROPIC_AUTH_TOKEN` | the human's key, typed by the human | Sensitive |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | the model id | Plain |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | the model id | Plain |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | the model id | Plain |
 | `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` | `1` | Plain |
 | `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` | `1` (Vercel only) | Plain |
 
-Do not add `ANTHROPIC_MODEL`; T3 passes the picker's model to the harness.
+Do not add `ANTHROPIC_MODEL` or `ANTHROPIC_API_KEY`. In **Models**: **Add custom model** with the model id, then **Disable all**.
 
-Then, in the **Models** section: **Add custom model** with the same model id.
+## 2B. Route B: the agent writes the files (no UI clicking)
 
-## 3. Hide the built-in models
+Use this when the human cannot or does not want to click through the screens. Order matters.
 
-Same **Models** section: click **Disable all** (hides every built-in; custom models stay shown), or toggle each built-in to *Hidden from picker*. T3 stores this as `providerModelPreferences.<instanceId>.hiddenModels`. The 16 built-in ids it hides (checked against T3 0.1.17's model manifest):
+1. **Resolve the instance.** In `userdata\settings.json`, find the `providerInstances` key whose `driver` is `claudeAgent` and whose `displayName` is yours. If it does not exist, add one with the shape below (use the actual id everywhere after).
+2. **Get the key without printing it.** Ask the human through your secret prompt with file delivery (a one-use file only your command reads). Do not ask in chat, do not echo it, do not put it in a command line argument.
+3. **Back up** `settings.json` to `settings.json.bak-<date>`.
+4. **Write the two secret files** into `userdata\secrets\`: raw UTF-8, **no trailing newline**, mode 600 where the OS supports it. The name is `provider-env-<b64(instanceId)>-<b64(ENV_NAME)>.bin`, where `b64` is URL-safe base64 **without padding** (`Buffer.from(s,'utf8').toString('base64url')` in Node, or `base64.urlsafe_b64encode(s.encode()).decode().rstrip('=')` in Python). Example for `claudeAgent_vercel`: `provider-env-Y2xhdWRlQWdlbnRfdmVyY2Vs-QU5USFJPUElDX0JBU0VfVVJM.bin` is the base URL and `provider-env-Y2xhdWRlQWdlbnRfdmVyY2Vs-QU5USFJPUElDX0FVVEhfVE9LRU4.bin` is the token. The file for the base URL contains the base URL; the file for the token contains only the key. This scheme is T3 0.1.17; on another version, prefer Route A and read the checker's warnings.
+5. **Write the instance** in `settings.json` (keep every existing key; write the file atomically, UTF-8 without BOM). The two sensitive rows have an empty value and `valueRedacted: true`:
 
-`claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-2, claude-fable-5-1, claude-fable-5, claude-opus-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-opus-4-5, claude-sonnet-5, claude-sonnet-4-6, claude-haiku-5-5, claude-haiku-4-5`
+```json
+"claudeAgent_vercel": {
+  "driver": "claudeAgent",
+  "displayName": "Vercel AI Gateway",
+  "enabled": true,
+  "environment": [
+    {"name": "ANTHROPIC_BASE_URL", "value": "", "sensitive": true, "valueRedacted": true},
+    {"name": "ANTHROPIC_AUTH_TOKEN", "value": "", "sensitive": true, "valueRedacted": true},
+    {"name": "ANTHROPIC_DEFAULT_OPUS_MODEL", "value": "<model id>", "sensitive": false},
+    {"name": "ANTHROPIC_DEFAULT_SONNET_MODEL", "value": "<model id>", "sensitive": false},
+    {"name": "ANTHROPIC_DEFAULT_HAIKU_MODEL", "value": "<model id>", "sensitive": false},
+    {"name": "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT", "value": "1", "sensitive": false},
+    {"name": "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "value": "1", "sensitive": false}
+  ],
+  "config": {
+    "binaryPath": "<real claude binary>",
+    "homePath": "<profile folder>",
+    "customModels": ["<model id>"]
+  }
+}
+```
 
-If the instance shows disabled, click **Enable <label>**. Restart T3 if the provider does not appear.
+Leave out the discovery variable for providers other than Vercel.
+
+6. **Hide the models** (section 3).
+
+**Checkpoint 2:** `python3 -I bin/t3-check --userdata <userdata folder>` from a clone of this repo. It checks the instance, the binary, the config folder, that both secret values exist (lengths only), the URL style, and the picker lists. Expect `RESULT: 0 fail`. A FAIL on "no stored value" is exactly the cause of the fake sign-in error.
+
+## 3. Hide every other model
+
+The picker shows a model if it is a custom model, or if it is not in `providerModelPreferences.<instanceId>.hiddenModels`. So **custom models are always visible and everything else must be listed as hidden**.
+
+- Route A: **Models -> Disable all**.
+- Route B: set `providerModelPreferences.<instanceId>.hiddenModels` to the 16 built-in ids below, **plus every model id the gateway returns** that is not yours, then set `modelOrder` to `["<model id>"]`.
+
+Built-ins (T3 0.1.17): `claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-2, claude-fable-5-1, claude-fable-5, claude-opus-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-opus-4-5, claude-sonnet-5, claude-sonnet-4-6, claude-haiku-5-5, claude-haiku-4-5`
+
+With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` the picker also lists every model the key can use (nine on a Vercel Token Pass key, for example `claude-code/zai/glm-5.4[1m]`). They are not in the 16 built-ins, so list them too. A model Vercel adds later will show up until its id is added; re-run the checker with `--live` now and then.
+
+**Checkpoint 3:** `python3 -I bin/t3-check --userdata <userdata folder> --live`. The live stage calls the gateway's `/v1/models` with the stored key and fails if any returned model is neither custom nor hidden. Expect `RESULT: 0 fail`. Independent check: the T3 orchestrator tool `orchestrator_capabilities` lists the instance with exactly one model and no authentication warning.
 
 ## 4. Presets
 
 | Preset | Base URL | Model id |
 |---|---|---|
-| Vercel AI Gateway | `https://ai-gateway.vercel.sh/claude-code` | `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (list what your key allows with `GET <base>/v1/models`; a Token Pass key only works for its own list) |
+| Vercel AI Gateway | `https://ai-gateway.vercel.sh/claude-code` | `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (list what your key allows with `GET <base>/v1/models`; a Token Pass key only works for its own list. `...flash[1m]` and `...flash-1017[1m]` are other variants of the same family) |
 | DeepSeek direct | `https://api.deepseek.com/anthropic` | check DeepSeek's current ids |
 
-## 5. Verify
+## 5. Final check (cannot be skipped)
 
-1. New T3 thread, provider = your new one, model = your custom model.
-2. Send: `reply with the single word: ok`. Expected: `ok`.
+Open a **new** thread (an old thread keeps its old model), provider = yours, model = your custom model, and send `reply with the single word: ok`. Expected: `ok`. Report to the human: the checker's `RESULT:` line, the thread's answer, and every WARN.
 
-| Symptom | Cause |
+## Troubleshooting
+
+| Symptom | Cause and fix |
 |---|---|
-| Provider missing | Instance disabled, or T3 not restarted |
-| 401 | Key wrong or not entered as a sensitive variable |
-| 404 / model not found | Base URL or model id wrong for the provider |
+| "Claude could not authenticate ... `claude auth login`" | The base URL and/or key have no stored value (hand-written instance without secret files, or a sensitive row left empty). Run `bin/t3-check`; fill the row in the UI or write the secret file (Route B step 4). Do not sign in |
+| Provider missing | Instance disabled, wrong settings folder (Desktop vs standalone), or invalid JSON; run `bin/t3-check` |
+| 401 | Key wrong, or it has a trailing newline/space/`Bearer ` prefix |
+| 404 / model not found | Base URL has `/v1`, or the model id is wrong for the provider |
 | 403 `RestrictedModelsError` | Token Pass key: use a model from its `/v1/models` list |
-| Asks to log in | Auth token empty, or wrong CLAUDE_CONFIG_DIR path |
+| Picker shows many models | Gateway discovery is on and the extra ids are not in `hiddenModels`; `bin/t3-check --live` lists them |
 | Context-window warning | Missing `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1` |
 | Wrong provider answers | A settings file in the thread's working folder overrides these variables; use a different working folder |
+| The current thread still uses the old model | Start a new thread |
+| T3 overwrote a hand edit | Edit while T3 runs only when you need to, write atomically, keep the backup; verify with the checker |

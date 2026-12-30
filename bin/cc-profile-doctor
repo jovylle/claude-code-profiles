@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# cc-profile doctor <name> [--full]
+# Staged checks for one profile. Prints PASS / WARN / FAIL with a fix for each. Never prints the key.
+# CC_DOCTOR_NO_NET=1 skips the network stages. --full also runs one real call through the CLI.
+set -uo pipefail
+CONF="${CC_PROFILES_DIR:-$HOME/.config/cc-profiles}"
+DATA="${CC_PROFILES_DATA:-$HOME/.claude-profiles}"
+HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+name="${1:?usage: cc-profile doctor <name> [--full]}"; full="${2:-}"
+fails=0; warns=0
+pass() { printf 'PASS  %s\n' "$1"; }
+warn() { printf 'WARN  %s\n      fix: %s\n' "$1" "$2"; warns=$((warns+1)); }
+fail() { printf 'FAIL  %s\n      fix: %s\n' "$1" "$2"; fails=$((fails+1)); }
+
+f="$CONF/$name.env"
+echo "== 1. profile file"
+if [ ! -f "$f" ]; then fail "no profile file at $f" "run: cc-profile new $name <deepseek|vercel-ai-gateway|opencode-go>"; exit 1; fi
+pass "found $f"
+if grep -q $'\r' "$f"; then warn "file has CRLF line endings" "harmless (cc-profile strips them); re-save with LF to be tidy"; fi
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) ;;
+  *) perm="$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f" 2>/dev/null || echo ?)"
+     case "$perm" in 600|400|\?) ;; *) warn "file mode is $perm (holds a key)" "chmod 600 $f";; esac ;;
+esac
+
+# start clean so variables from the caller's shell cannot mask the file; read via a temp file
+# because `. <(...)` fails silently on bash 3.2 (macOS default)
+for v in $(compgen -e | grep -E '^(ANTHROPIC_|CLAUDE_CODE_|KEY_CMD$)'); do unset "$v"; done
+_t="$(mktemp)"; tr -d '\r' < "$f" > "$_t"; set -a; . "$_t"; set +a; rm -f "$_t"
+if [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ] && [ -n "${KEY_CMD:-}" ]; then
+  ANTHROPIC_AUTH_TOKEN="$(eval "$KEY_CMD" 2>/dev/null)" || true
+fi
+base="${ANTHROPIC_BASE_URL:-}"; tok="${ANTHROPIC_AUTH_TOKEN:-}"
+model="${ANTHROPIC_MODEL:-${ANTHROPIC_DEFAULT_SONNET_MODEL:-}}"
+
+echo "== 2. base URL"
+case "$base" in
+  "") fail "ANTHROPIC_BASE_URL is empty" "set the provider's Messages-compatible base URL in $f" ;;
+  https://*|http://localhost*|http://127.0.0.1*) pass "scheme ok: $base" ;;
+  *) fail "base URL must start with https://: $base" "fix ANTHROPIC_BASE_URL in $f" ;;
+esac
+case "$base" in
+  */v1/responses*|*/chat/completions*|*/v1|*/v1/)
+    fail "base URL has an API path ($base)" "the CLI appends /v1/messages itself; give the base only, with no /v1, /v1/responses or /chat/completions" ;;
+esac
+
+echo "== 3. key (length only, never printed)"
+if [ -z "$tok" ]; then fail "no key: ANTHROPIC_AUTH_TOKEN is empty and KEY_CMD gave nothing" "the human edits $f and adds their key"
+else
+  pass "key present (${#tok} chars)"
+  case "$tok" in
+    *[[:space:]]*) fail "key contains whitespace" "re-paste the key with no spaces or line breaks" ;;
+    \"*|\'*) fail "key starts with a quote character" "remove the quotes around the key in $f" ;;
+    [Bb]earer*) fail "key starts with 'Bearer'" "put only the key, not the word Bearer" ;;
+  esac
+fi
+[ -z "${ANTHROPIC_API_KEY:-}" ] || warn "ANTHROPIC_API_KEY is set in the profile" "leave it empty; use ANTHROPIC_AUTH_TOKEN"
+
+echo "== 4. model ids"
+if [ -z "$model" ]; then warn "no ANTHROPIC_MODEL or ANTHROPIC_DEFAULT_SONNET_MODEL" "set a model id valid for this provider"
+else pass "main model: $model"; fi
+[ -n "${ANTHROPIC_SMALL_FAST_MODEL:-}" ] || warn "ANTHROPIC_SMALL_FAST_MODEL is empty" "set it (can equal the main model) so background tasks do not hit an unknown default"
+
+echo "== 5. isolation and CLI"
+d="$DATA/$name"
+if [ "$d" = "$HOME/.claude" ]; then fail "profile config dir is the default ~/.claude" "unset CC_PROFILES_DATA or pick another"; else pass "config dir is separate: $d"; fi
+if command -v claude >/dev/null 2>&1; then pass "claude CLI found: $(command -v claude)"
+else fail "claude CLI not found on PATH" "npm install -g @anthropic-ai/claude-code (never run a bare 'claude --version' to probe)"; fi
+
+if [ "${CC_DOCTOR_NO_NET:-}" = "1" ]; then
+  echo "== network stages skipped (CC_DOCTOR_NO_NET=1)"
+elif [ -z "$base" ] || [ -z "$tok" ]; then
+  echo "== network stages skipped (no base URL or key yet)"
+elif ! command -v curl >/dev/null 2>&1; then
+  fail "curl not found" "install curl, or skip with CC_DOCTOR_NO_NET=1"
+else
+  tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+  # the key goes to curl on stdin, so it never shows in the process list
+  cfg() { printf 'header = "authorization: Bearer %s"\nheader = "anthropic-version: 2023-06-01"\nheader = "content-type: application/json"\n' "$tok"; }
+  echo "== 6. endpoint reachable and key accepted (GET /v1/models)"
+  code="$(cfg | curl -sS -m 25 -o "$tmp/models" -w '%{http_code}' -K - "$base/v1/models" 2>"$tmp/err")" || code=000
+  case "$code" in
+    200) pass "HTTP 200 from $base/v1/models"
+         if [ -n "$model" ]; then
+           if grep -F -q "\"$model\"" "$tmp/models"; then pass "model id is in the provider's list"
+           else warn "model id not found in the provider's list" "pick one of: $(grep -o '"id":"[^"]*"' "$tmp/models" | cut -d'"' -f4 | head -8 | tr '\n' ' ')"; fi
+         fi ;;
+    401) fail "HTTP 401: key rejected" "wrong or expired key, or the key belongs to another provider" ;;
+    403) fail "HTTP 403: $(head -c 200 "$tmp/models")" "Vercel Token Pass key: use a model from its own /v1/models list" ;;
+    404) warn "HTTP 404 on /v1/models" "this provider may not list models; continuing" ;;
+    000) fail "no response: $(tr '\n' ' ' < "$tmp/err" | head -c 200)" "check the URL, DNS, VPN or proxy" ;;
+    *)   fail "HTTP $code: $(head -c 200 "$tmp/models")" "check the base URL" ;;
+  esac
+  if [ -n "$model" ]; then
+    echo "== 7. one tiny message (POST /v1/messages)"
+    body="{\"model\":\"$model\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"reply with the single word: ok\"}]}"
+    code="$(cfg | curl -sS -m 60 -o "$tmp/msg" -w '%{http_code}' -K - -d "$body" "$base/v1/messages" 2>"$tmp/err")" || code=000
+    if [ "$code" = 200 ]; then pass "HTTP 200: the endpoint answered a Messages request with this model"
+    else fail "HTTP $code: $(head -c 300 "$tmp/msg") $(head -c 100 "$tmp/err")" "401 key; 403/404 model id not allowed for this key; 400 model id malformed"; fi
+  fi
+fi
+
+if [ "$full" = "--full" ]; then
+  echo "== 8. real CLI call (cc-profile run $name -p ...)"
+  nd="$(mktemp -d)"
+  out="$(cd "$nd" && "$HERE/cc-profile" run "$name" -p "reply with the single word: ok" 2>&1)"; rc=$?
+  rm -rf "$nd"
+  if [ "$rc" = 0 ] && printf '%s' "$out" | grep -qi '\bok\b'; then pass "CLI answered ok"
+  else fail "CLI call failed (exit $rc): $(printf '%s' "$out" | tail -c 300)" "see the troubleshooting table in SETUP.md"; fi
+fi
+
+echo
+echo "RESULT: $fails fail, $warns warn"
+[ "$fails" = 0 ]

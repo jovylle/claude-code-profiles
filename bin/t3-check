@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""t3-check: check one T3 Code provider instance that runs the Claude Code harness on a custom endpoint.
+
+Usage: python3 -I bin/t3-check [--userdata DIR] [--instance ID] [--live]
+Prints PASS / WARN / FAIL with a fix. Never prints key values (only lengths).
+--live also calls <base>/v1/models with the stored key and checks every returned model is hidden or custom.
+Secret file naming is the T3 Code 0.1.17 scheme; other versions may differ (then the secret checks warn).
+"""
+import argparse, base64, json, os, sys, urllib.request, urllib.error
+
+fails = warns = 0
+def passed(m): print("PASS  " + m)
+def warn(m, fix):
+    global warns; warns += 1; print("WARN  %s\n      fix: %s" % (m, fix))
+def fail(m, fix):
+    global fails; fails += 1; print("FAIL  %s\n      fix: %s" % (m, fix))
+def b64(s): return base64.urlsafe_b64encode(s.encode()).decode().rstrip("=")
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--userdata"); ap.add_argument("--instance"); ap.add_argument("--live", action="store_true")
+a = ap.parse_args()
+home = os.path.expanduser("~")
+cands = [a.userdata] if a.userdata else [os.path.join(home, ".t3-desktop", "userdata"), os.path.join(home, ".t3", "userdata")]
+ud = next((c for c in cands if c and os.path.isfile(os.path.join(c, "settings.json"))), None)
+print("== 1. settings file")
+if not ud:
+    fail("no settings.json in " + ", ".join(c for c in cands if c), "pass --userdata <folder>; Desktop on Windows is %USERPROFILE%\\.t3-desktop\\userdata")
+    sys.exit(1)
+try:
+    cfg = json.load(open(os.path.join(ud, "settings.json"), encoding="utf-8-sig"))
+    passed("settings.json parses (" + ud + ")")
+except Exception as e:
+    fail("settings.json is not valid JSON: %s" % e, "restore the settings.json.bak-* backup"); sys.exit(1)
+
+print("== 2. provider instance")
+insts = cfg.get("providerInstances", {})
+if a.instance:
+    iid = a.instance
+else:
+    found = [k for k, v in insts.items() if v.get("driver") == "claudeAgent" and k != "claudeAgent"]
+    iid = found[0] if len(found) == 1 else None
+    if not iid:
+        fail("cannot pick one custom claudeAgent instance (found: %s)" % (found or "none"), "pass --instance <id>, or add the provider in T3 first")
+        sys.exit(1)
+inst = insts.get(iid)
+if not inst: fail("instance %s not found" % iid, "check the id in providerInstances"); sys.exit(1)
+passed("instance %s (%s)" % (iid, inst.get("displayName")))
+if inst.get("driver") != "claudeAgent": fail("driver is %s" % inst.get("driver"), "must be claudeAgent")
+if inst.get("enabled") is not True: fail("instance is not enabled", "click Enable in the T3 provider settings")
+else: passed("enabled")
+c = inst.get("config", {})
+bp = c.get("binaryPath")
+if not bp or not os.path.isfile(os.path.expandvars(os.path.expanduser(bp))):
+    fail("binaryPath missing or not a file: %s" % bp, "use the real claude binary (Windows: the .exe, not claude.cmd or the Git Bash path)")
+else:
+    passed("binary exists: " + bp)
+    if os.name == "nt" and not bp.lower().endswith(".exe"): warn("binaryPath is not an .exe", "T3 on Windows needs the real .exe")
+hp = c.get("homePath")
+hp_x = os.path.expandvars(os.path.expanduser(hp or ""))
+if not hp: fail("homePath is empty", "set CLAUDE_CONFIG_DIR path to the profile folder")
+elif os.path.normpath(hp_x) == os.path.normpath(os.path.join(home, ".claude")): fail("homePath is the default ~/.claude", "use ~/.claude-profiles/<name> so the default stays untouched")
+elif not os.path.isdir(hp_x): warn("homePath folder does not exist yet: " + hp, "it is created on first run; fine if so")
+else: passed("homePath is its own folder: " + hp)
+
+print("== 3. environment variables and stored secrets")
+env = {e["name"]: e for e in inst.get("environment", [])}
+def secret(name):
+    p = os.path.join(ud, "secrets", "provider-env-%s-%s.bin" % (b64(iid), b64(name)))
+    return open(p, "rb").read().decode("utf-8") if os.path.isfile(p) else None
+def val(name):
+    e = env.get(name)
+    if e is None: return None
+    if e.get("sensitive"): return secret(name)
+    return e.get("value")
+for n in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
+    if n not in env: fail("%s is missing" % n, "add it under Environment -> Variables"); continue
+    v = val(n)
+    if v is None or v == "":
+        fail("%s has no stored value (the secret file is missing or empty)" % n,
+             "this gives the misleading 'Claude could not authenticate / claude auth login' error: type the value into T3's field, or write the secret file (see T3-SETUP.md)")
+    else: passed("%s has a value (%d chars)" % (n, len(v)))
+base = val("ANTHROPIC_BASE_URL") or ""
+if base:
+    if not base.startswith("https://") and not base.startswith("http://127.0.0.1") and not base.startswith("http://localhost"): fail("base URL must be https: " + base, "fix the value")
+    elif base.rstrip("/").endswith("/v1") or "/v1/" in base or "chat/completions" in base: fail("base URL has an API path: " + base, "no /v1, /v1/responses or /chat/completions; the CLI adds /v1/messages")
+    else: passed("base URL style ok: " + base)
+tok = val("ANTHROPIC_AUTH_TOKEN") or ""
+if tok != tok.strip() or tok.lower().startswith("bearer ") or tok[:1] in "\"'":
+    fail("key has whitespace, quotes or a Bearer prefix", "store only the raw key, no trailing newline")
+if val("ANTHROPIC_API_KEY"): warn("ANTHROPIC_API_KEY has a value", "leave it empty")
+if "ANTHROPIC_MODEL" in env: warn("ANTHROPIC_MODEL is set", "remove it; T3 passes the picker's model")
+custom = c.get("customModels") or []
+if not custom: fail("no customModels", "add the model id under Models -> Add custom model")
+for n in ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL"):
+    v = val(n)
+    if v is None or v == "": warn("%s not set" % n, "set it to the model id so Opus/Sonnet/Haiku requests map to it")
+    elif custom and v not in custom: warn("%s=%s is not in customModels" % (n, v), "use the same id")
+if not [n for n in env if n == "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"]:
+    warn("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT missing", "add it with value 1 to avoid context-window warnings")
+
+print("== 4. model picker")
+hidden = (cfg.get("providerModelPreferences", {}).get(iid, {}) or {}).get("hiddenModels", [])
+builtin = [m for m in hidden if m.startswith("claude-") and "/" not in m]
+if len(builtin) >= 16: passed("%d built-in claude-* models hidden" % len(builtin))
+else: warn("only %d built-in claude-* models hidden" % len(builtin), "Models -> Disable all (or add the 16 ids to hiddenModels)")
+if custom: passed("custom model(s): " + ", ".join(custom))
+
+if a.live:
+    print("== 5. live gateway list vs hidden models")
+    if not (base and tok): fail("cannot run live: no base URL or key", "fix section 3 first")
+    else:
+        try:
+            req = urllib.request.Request(base.rstrip("/") + "/v1/models", headers={"authorization": "Bearer " + tok, "anthropic-version": "2023-06-01"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                ids = [m["id"] for m in json.load(r).get("data", [])]
+            passed("gateway answered: %d models" % len(ids))
+            extra = [i for i in ids if i not in custom and i not in hidden]
+            if extra: fail("%d gateway models are not hidden: %s" % (len(extra), ", ".join(extra)), "add these ids to providerModelPreferences.%s.hiddenModels (model discovery shows every model the key can list)" % iid)
+            else: passed("every other gateway model is hidden")
+            for m in custom:
+                if m not in ids: warn("custom model %s is not in the gateway list" % m, "pick an id from the list above")
+        except urllib.error.HTTPError as e: fail("gateway HTTP %d" % e.code, "401 wrong key; 403 key scoped to other models")
+        except Exception as e: fail("gateway call failed: %s" % e, "check URL, network, proxy")
+
+print("\nRESULT: %d fail, %d warn" % (fails, warns))
+print("Last step (cannot be checked here): start a NEW thread on this provider and send: reply with the single word: ok")
+sys.exit(1 if fails else 0)

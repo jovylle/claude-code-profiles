@@ -29,7 +29,8 @@ case "$cmd" in
   run)
     name="${1:?usage: cc-profile run <name> [claude args]}"; shift
     f="$CONF/$name.env"; [ -f "$f" ] || { echo "no profile: $name" >&2; exit 1; }
-    set -a; . <(tr -d '\r' < "$f"); set +a
+    for v in $(compgen -e | grep -E '^(ANTHROPIC_|KEY_CMD$)'); do unset "$v"; done
+    _t="$(mktemp)"; tr -d '\r' < "$f" > "$_t"; set -a; . "$_t"; set +a; rm -f "$_t"
     if [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ] && [ -n "${KEY_CMD:-}" ]; then
       ANTHROPIC_AUTH_TOKEN="$(eval "$KEY_CMD")"; export ANTHROPIC_AUTH_TOKEN
     fi
@@ -45,8 +46,10 @@ case "$cmd" in
       n="$(basename "$f" .env)"
       printf '%s\t%s\n' "$n" "$(grep -E '^ANTHROPIC_BASE_URL=' "$f" | cut -d= -f2- | tr -d '\r')"
     done ;;
+  doctor)
+    exec bash "$HERE/cc-profile-doctor" "$@" ;;
   rm)
     name="${1:?usage: cc-profile rm <name>}"
     rm -f "$CONF/$name.env"; rm -rf "${DATA:?}/$name"; echo "removed $name" ;;
-  *) echo "usage: cc-profile new <name> [template] | run <name> [args] | list | rm <name>" ;;
+  *) echo "usage: cc-profile new <name> [template] | run <name> [args] | list | doctor <name> [--full] | rm <name>" ;;
 esac

@@ -1,6 +1,6 @@
 # Setup: run Claude Code on any Anthropic-compatible endpoint
 
-**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/SETUP.md`", do exactly the steps below. Stop and ask the human only at step 2 (the API key).
+**Agent instruction:** if someone says "follow `github.com/jovylle/claude-code-profiles/SETUP.md`", do exactly the steps below. Stop and ask the human only at step 2 (the API key). After every step run its **Checkpoint**. If a checkpoint fails, fix it before moving on and tell the human which line failed.
 
 Result: one or more isolated Claude Code instances (called *profiles*). Each profile has its own endpoint, model, API key and config folder. Run them side by side.
 
@@ -30,6 +30,8 @@ printf '#!/usr/bin/env bash\nexec "$HOME/claude-code-profiles/bin/cc-profile" "$
 
 Also on Windows: `chmod 600` does nothing on NTFS (the user-profile folder permissions protect the file), the `KEY_CMD` Keychain example is macOS-only, and npm 11 may print an `install-scripts` warning for the Claude Code package, which is expected. The repo forces LF line endings through `.gitattributes`.
 
+**Checkpoint 1:** `command -v claude` and `command -v cc-profile` each print a path, and `cc-profile list` runs without an error (an empty list is fine). If `cc-profile` is missing, `~/.local/bin` is not on PATH.
+
 ## 2. Create a profile (the human supplies the key)
 
 Pick a short name (`ds`, `work`, `kimi`...). Use the provider's **Anthropic-compatible** base URL.
@@ -49,6 +51,8 @@ This creates `~/.config/cc-profiles/ds.env` (mode 600) from the chosen template 
 
 An agent must not read the key back or print it. If the human prefers the Keychain, set `KEY_CMD` in the env file (see the example).
 
+**Checkpoint 2** (after the human has saved the key): `CC_DOCTOR_NO_NET=1 cc-profile doctor ds`. It checks the file, the URL style, the key shape (length only), the model ids and the isolation, without any network call. Expect `RESULT: 0 fail`. Each FAIL line ends with a `fix:` hint.
+
 ## 3. Run
 
 ```bash
@@ -59,13 +63,17 @@ cc-profile list              # shows profiles, never keys
 
 Multiple instances: open another terminal and run another profile. Two runs of the **same** profile share its folder, so use different profile names when you need separate history. Each profile keeps its own history, settings and login state in `~/.claude-profiles/<name>/`.
 
-## 4. Verify
+## 4. Verify (final gate)
 
 ```bash
-cc-profile run ds -p "reply with the single word: ok"
+cc-profile doctor ds --full
 ```
 
-Expected: `ok`. If not:
+This runs every stage in order: file, URL, key, models, isolation, then a `GET /v1/models` call (key accepted, model id listed), a tiny `POST /v1/messages` call, and a real `claude -p` call from a neutral folder. Expect `RESULT: 0 fail`. The manual equivalent is `cc-profile run ds -p "reply with the single word: ok"`, which should print `ok`.
+
+**Report back to the human:** the `RESULT:` line and every WARN/FAIL line. Never paste the key or the env file.
+
+If a stage fails, use the `fix:` line, or this table:
 
 | Symptom | Cause |
 |---|---|
