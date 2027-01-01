@@ -85,7 +85,7 @@ if base:
     elif base.rstrip("/").endswith("/v1") or "/v1/" in base or "chat/completions" in base: fail("base URL has an API path: " + base, "no /v1, /v1/responses or /chat/completions; the CLI adds /v1/messages")
     else: passed("base URL style ok: " + base)
 tok = val("ANTHROPIC_AUTH_TOKEN") or ""
-if tok != tok.strip() or tok.lower().startswith("bearer ") or tok[:1] in "\"'":
+if tok and (tok != tok.strip() or tok.lower().startswith("bearer ") or tok[:1] in "\"'"):
     fail("key has whitespace, quotes or a Bearer prefix", "store only the raw key, no trailing newline")
 if val("ANTHROPIC_API_KEY"): warn("ANTHROPIC_API_KEY has a value", "leave it empty")
 if "ANTHROPIC_MODEL" in env: warn("ANTHROPIC_MODEL is set", "remove it; T3 passes the picker's model")
