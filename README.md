@@ -4,6 +4,8 @@ Run Claude Code on any Anthropic-compatible endpoint (DeepSeek first) with your 
 
 Start here: **[SETUP.md](SETUP.md)**. To also add it as a T3 Code provider: **[T3-SETUP.md](T3-SETUP.md)**. It is written so another agent can follow it directly.
 
+Verified end to end on the Vercel AI Gateway + DeepSeek setup (`claude-code/deepseek/deepseek-v4.1-flash-1214[1m]`) on Windows (T3 Desktop 0.1.13 / server 0.1.17, 2026-12-30) and on macOS with headless `t3 serve` 0.1.18 (three machines, 2027-01-02: profile doctor `--full`, T3 Route B, `t3-check --live`, and a real new-thread reply all passed).
+
 ## Give this to an agent
 
 > Follow https://github.com/jovylle/claude-code-profiles/blob/main/SETUP.md

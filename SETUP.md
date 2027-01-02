@@ -92,14 +92,16 @@ Copy a template from `profiles/` into your profile env file.
 | Provider | Template | Base URL | Status |
 |---|---|---|---|
 | DeepSeek | `deepseek.env.example` | `https://api.deepseek.com/anthropic` | Untested here |
-| Vercel AI Gateway | `vercel-ai-gateway.env.example` | `https://ai-gateway.vercel.sh/claude-code` | Tested 2026-12-30: works with `claude-code/...` model ids |
+| Vercel AI Gateway | `vercel-ai-gateway.env.example` | `https://ai-gateway.vercel.sh/claude-code` | Tested 2026-12-30 (Windows) and 2027-01-02 (macOS, three machines): works with `claude-code/...` model ids, including `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` |
 | OpenCode Go | `opencode-go.env.example` | `https://opencode.ai/inference/go` | Base URL from docs; Messages path unverified |
 
 **Which URL works:** the CLI speaks the Messages API and calls `<base>/v1/messages`. Give it the base URL only. An OpenAI-style URL such as `.../v1/responses` or `.../v1/chat/completions` will not work; find the provider's Messages-compatible base URL, or put a translating proxy in front.
 
 Model ids change often; check the provider's current list.
 
-**Vercel notes (tested 2026-12-30 on a Token Pass key):** on the `/claude-code` endpoint, ids carry a `claude-code/` prefix, for example `claude-code/zai/glm-5.3-flash[1m]` and `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]`. List what your key can use with `GET <base>/v1/models` (send the key as a bearer token). Set both model variables to an id from that list.
+**Vercel notes (tested 2026-12-30 and 2027-01-02 on Token Pass keys):** on the `/claude-code` endpoint, ids carry a `claude-code/` prefix, for example `claude-code/zai/glm-5.3-flash[1m]` and `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]`. List what your key can use with `GET <base>/v1/models` (send the key as a bearer token). Set both model variables to an id from that list. For the DeepSeek setup, set `ANTHROPIC_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL` both to `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]`.
+
+Different keys see different lists: on 2027-01-02 one Token Pass key listed 9 models and another listed 278, and a model can appear later (`claude-code/river/river-1-base[1m]` showed up between runs). Always check against your own key's live list, not a copy from another machine.
 
 ## Remove a profile
 

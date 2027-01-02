@@ -4,7 +4,7 @@
 
 Result: a new provider in T3 Code (for example "Vercel AI Gateway") that runs the Claude Code harness against your endpoint. Its model picker shows only your custom model, and Opus, Sonnet and Haiku requests all map to that one model.
 
-Tested on T3 Code Desktop 0.1.13 / server 0.1.17 on Windows, 2026-12-30. Route B (agent writes the files) was run end to end and worked; Route A (UI clicks) follows the labels of the installed app and was not clicked through live.
+Tested on T3 Code Desktop 0.1.13 / server 0.1.17 on Windows, 2026-12-30. Route B (agent writes the files) was run end to end and worked; Route A (UI clicks) follows the labels of the installed app and was not clicked through live. Re-verified on T3 server 0.1.18 on macOS (headless `t3 serve`, three machines, 2027-01-02): the same secret file scheme, Route B, `t3-check --live`, and a real reply from a new thread all passed.
 
 ## How it works (read this once)
 
@@ -24,12 +24,12 @@ Two routes. Route A needs the human at the screen. Route B lets an agent do ever
 
 | Field in T3 | Value |
 |---|---|
-| Label | e.g. `Vercel AI Gateway` |
-| Instance ID | e.g. `claudeAgent_vercel` (letters, digits, `-`, `_`; start with a letter) |
-| Binary path | macOS/Linux: output of `command -v claude`. Windows: the real `.exe`, e.g. `C:\nvm4w\nodejs\node_modules\@anthropic-ai\claude-code\bin\claude.exe`. Not the Git Bash path and not `claude.cmd` |
-| CLAUDE_CONFIG_DIR path | `~/.claude-profiles/<slug>`. Never `~/.claude` |
-| Base URL | provider's Messages-compatible base URL, no `/v1` (see presets) |
-| Model id | the one id you want everywhere |
+| Label | e.g. `Vercel AI Gateway` (the tested Mac setup uses `vercel`) |
+| Instance ID | e.g. `claudeAgent_vercel` (letters, digits, `-`, `_`; start with a letter). The tested Vercel + DeepSeek instance is `claudeAgent_vercel_deepseek` |
+| Binary path | macOS/Linux: output of `command -v claude` (on SSH sessions `~/.local/bin` may not be on PATH; use the absolute path, e.g. `/Users/<user>/.local/bin/claude`). Windows: the real `.exe`, e.g. `C:\nvm4w\nodejs\node_modules\@anthropic-ai\claude-code\bin\claude.exe`. Not the Git Bash path and not `claude.cmd` |
+| CLAUDE_CONFIG_DIR path | `~/.claude-profiles/<slug>` (absolute path is fine too; the tested Vercel profile is `~/.claude-profiles/vercel`). Never `~/.claude` |
+| Base URL | provider's Messages-compatible base URL, no `/v1` (see presets). For Vercel: `https://ai-gateway.vercel.sh/claude-code` |
+| Model id | the one id you want everywhere. For the Vercel + DeepSeek setup: `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` |
 
 **Checkpoint 1 (before touching T3):** `cc-profile doctor <name> --full` ends with `RESULT: 0 fail`. This proves the key, URL and model id work outside T3, so any later failure is a T3 setup problem.
 
@@ -98,7 +98,7 @@ The picker shows a model if it is a custom model, or if it is not in `providerMo
 
 Built-ins (T3 0.1.17): `claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-2, claude-fable-5-1, claude-fable-5, claude-opus-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-opus-4-5, claude-sonnet-5, claude-sonnet-4-6, claude-haiku-5-5, claude-haiku-4-5`
 
-With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` the picker also lists every model the key can use (nine on a Vercel Token Pass key, for example `claude-code/zai/glm-5.4[1m]`). They are not in the 16 built-ins, so list them too. A model Vercel adds later will show up until its id is added; re-run the checker with `--live` now and then.
+With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` the picker also lists every model the key can use (nine on one Vercel Token Pass key, 278 on another, 2027-01-02). They are not in the 16 built-ins, so list them too. The list is per key and changes over time: a model Vercel adds later will show up until its id is added (for example `claude-code/river/river-1-base[1m]` appeared and `t3-check --live` caught it). Re-run the checker with `--live` now and then. The hidden list also has to match the key on that machine, not a copy from another machine.
 
 **Checkpoint 3:** `python3 -I bin/t3-check --userdata <userdata folder> --live`. The live stage calls the gateway's `/v1/models` with the stored key and fails if any returned model is neither custom nor hidden. Expect `RESULT: 0 fail`. Independent check: the T3 orchestrator tool `orchestrator_capabilities` lists the instance with exactly one model and no authentication warning.
 
@@ -109,9 +109,15 @@ With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` the picker also lists every 
 | Vercel AI Gateway | `https://ai-gateway.vercel.sh/claude-code` | `claude-code/deepseek/deepseek-v4.1-flash-1214[1m]` (list what your key allows with `GET <base>/v1/models`; a Token Pass key only works for its own list. `...flash[1m]` and `...flash-1017[1m]` are other variants of the same family) |
 | DeepSeek direct | `https://api.deepseek.com/anthropic` | check DeepSeek's current ids |
 
+**Tested instance (Vercel + DeepSeek, 2027-01-02, T3 0.1.18):** instance id `claudeAgent_vercel_deepseek`, label `vercel`, `binaryPath` the absolute `claude` path, `homePath` `~/.claude-profiles/vercel` (absolute), `customModels` `["claude-code/deepseek/deepseek-v4.1-flash-1214[1m]"]`, env rows exactly as in 2B (base URL and token sensitive via secret files, three model vars = that id, `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1`, `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`), and `providerModelPreferences.claudeAgent_vercel_deepseek` with the 16 built-ins plus every id from that key's `/v1/models` except the custom model, and `modelOrder` `["claude-code/deepseek/deepseek-v4.1-flash-1214[1m]"]`.
+
+**Upgrading an old Vercel instance:** a wrapper-based instance (e.g. `claude-vercel` shell script, `ANTHROPIC_API_KEY`, bare ids like `deepseek/deepseek-v4.1-flash` without the `claude-code/` prefix, an old home folder) is not this setup. Add the new instance with Route B, verify it with `t3-check --live` and the final check, then set `"enabled": false` on the old instance (and back up `settings.json` first). Leave the old files in place until the new one has answered.
+
 ## 5. Final check (cannot be skipped)
 
 Open a **new** thread (an old thread keeps its old model), provider = yours, model = your custom model, and send `reply with the single word: ok`. Expected: `ok`. Report to the human: the checker's `RESULT:` line, the thread's answer, and every WARN.
+
+The running T3 server reloads `settings.json` live, so no restart is needed after Route B. On a linked machine the check can be done with the orchestrator's `delegate_task` aimed at that environment with `providerInstanceId` and the model id, task `Reply with the single word: ok`; a pass reports the provider's answer and the executed model.
 
 ## Troubleshooting
 
